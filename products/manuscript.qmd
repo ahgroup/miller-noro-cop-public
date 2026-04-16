@@ -1,0 +1,333 @@
+---
+title: "Evaluation of serum antibodies as correlates of protection against norovirus infection and disease"
+subtitle: "Short Title: Norovirus correlates of protection"
+author: ""
+format: 
+  docx:
+    reference-doc: template.docx
+bibliography: ../assets/references/miller-noro-cop.bib
+csl: ../assets/references/aje.csl
+---
+
+```{r}
+#| echo: false
+#| message: false
+#| include: false
+
+library(here)
+library(cmdstanr)
+library(dplyr)
+library(tidyr)
+library(purrr)
+library(tidybayes)
+library(ggplot2)
+library(gtsummary)
+library(flextable)
+library(patchwork)
+library(gtsummary)
+library(flextable)
+
+dat_mon <-
+  readRDS(
+    here::here("data/dat_mon.rds")
+  )
+
+dat_biv <-
+  readRDS(
+    here::here("data/dat_biv.rds")
+  )
+
+coefs_simple <-
+  readRDS(
+    here::here("results/output/mod-res/coefs_simple.rds")
+  )
+
+coefs_interaction <- 
+  readRDS(
+    here::here("results/output/mod-res/coefs_interaction.rds")
+  )
+
+diags_simple <-
+  readRDS(
+    here::here("results/output/mod-res/diags_simple.rds")
+  )
+
+diags_interaction <- 
+  readRDS(
+    here::here("results/output/mod-res/diags_interaction.rds")
+  )
+
+interaction_ors <- 
+  readRDS(
+    here::here("results/output/mod-res/int_ors.rds")
+  )
+
+# Function to get odds ratios from model results and print them in the text
+print_or <- function(data = coefs_simple, model) {
+  mean <- 
+    dplyr::filter(data, Model == model & 
+                    (variable == "beta" | variable == "beta_1")) |> 
+    dplyr::pull(mean) |> 
+    as.numeric() |> 
+    exp() |> 
+    round(digits = 2)
+  q5 <- 
+    dplyr::filter(data, Model == model & 
+                    (variable == "beta" | variable == "beta_1")) |> 
+    dplyr::pull(q5) |> 
+    as.numeric() |> 
+    exp() |> 
+    round(digits = 2)
+  q95 <- 
+    dplyr::filter(data, Model == model & 
+                    (variable == "beta" | variable == "beta_1")) |> 
+    dplyr::pull(q95) |> 
+    as.numeric() |> 
+    exp() |> 
+    round(digits = 2)
+  
+  output <- paste0(mean, " (95% CrI ", q5, ", ", q95, ")")
+  return(output)
+}
+
+print_vac_or <- function(model) {
+  dat <- 
+    dplyr::filter(interaction_ors, Model == model) |> 
+    dplyr::select(beta_sum, .lower, .upper) |> 
+    dplyr::mutate(dplyr::across(1:3, exp),
+                  dplyr::across(1:3, ~ round(.x, digits = 2))
+                  )
+  
+  output <- 
+    paste0(dat$beta_sum, " (95% CrI ", dat$.lower, ", ", dat$.upper, ")")
+  
+  return(output)
+}
+
+```
+
+Serum antibody levels show inconsistent and weak associations with infection and disease outcomes in two human challenge studies, underscoring the need to identify alternative immune markers as reliable correlates of protection for norovirus vaccine evaluation.
+
+
+**Authors**  
+
+Savannah L. Miller$^{1,2}$^ (ORCID: 0000-0003-2231-3510);
+W. Zane Billings$^{1}$ (0000-0002-0184-6134);
+Murphy John$^{1,2}$ (0009-0009-9591-1117);
+Hayley Hemme$^{1,2}$ (0009-0002-6609-1390);
+Robert L. Atmar $^{3}$ (0000-0001-9989-6772);
+David I. Bernstein$^{4}$ (0000-0002-0100-199);
+Ye Shen$^1$ (0000-0002-6662-0048);
+Amy K. Winter$^{1,2}$ (0000-0003-2737-7003);
+Katia Koelle $^{5}$ (0000-0002-0254-6141);
+Benjamin A. Lopman (0000-0002-9238-0068) $^{6}$;
+Andreas Handel$^{1,2}$^* (0000-0002-4622-1146)
+
+
+**Authors affiliations** 
+
+
+1. Department of Epidemiology & Biostatistics, College of Public Health, University of Georgia, Athens GA, USA
+2. Center for the Ecology of Infectious Diseases, University of Georgia, Athens GA, USA
+3. Department of Medicine, Baylor College of Medicine, Houston, TX, USA 
+4. Cincinnati Children’s Hospital Medical Center, University of Cincinnati, Cincinnati OH, USA 
+5. Department of Biology, Emory University, Atlanta, GA, USA 
+6. Department of Epidemiology, Emory University, Atlanta, GA, USA
+
+^ Corresponding author: savannah.hammerton@uga.edu; 124 B.S. Miller Hall, Health Sciences Campus, 101 Buck Road, Athens, GA 30602, USA 
+
+^* Alternate corresponding author: ahandel@uga.edu; 131 B.S. Miller Hall, Health Sciences Campus, 101 Buck Road, Athens, GA 30602, USA
+
+
+
+**Word count**
+
+_enter here after rendering_
+
+
+{{< pagebreak >}}
+
+
+# Abstract 
+
+**Background:** Norovirus is a major cause of acute gastroenteritis. Several vaccines are in development. Identifying a reliable immunological correlate of protection (CoP) would aid vaccine development and evaluation; however, no strong CoP has been established to date.
+
+**Methods:** We evaluated the relationships between pre-challenge GI.1 and GII.4 norovirus antibodies and clinical outcomes in two human vaccine-challenge studies. One study evaluated a monovalent intranasal GI.1 vaccine, and the other evaluated a bivalent intramuscular GI.1/GII.4 vaccine. We analyzed genotype-specific histo-blood group antigen (HBGA) blocking titers, serum IgA and IgG, and total antibody ELISA (Pan-Ig).  We used Bayesian logistic regression models to assess relationships between antibody levels and protection against: PCR-confirmed infection (InfProt), vomiting or diarrhea any day post-challenge (VorDProt), and protocol-defined illness (PDIProt). We used Bayesian gamma-poisson models to assess relationships between antibody levels and a modified Vesikari scoring (MVS) scale for disease severity.
+
+**Results:** Associations between antibody titers and protection were generally weak, and varied by genotype and vaccination status. GI.1 antibodies showed the strongest relationships, particularly among vaccinated participants, whereas naturally acquired GI.1 antibodies in unvaccinated individuals were weakly or not associated with protection. In contrast, GII.4 antibodies exhibited weak and inconsistent relationships among vaccinated participants, while unvaccinated participants showed only modest and more stable positive associations.
+
+**Conclusions:** Currently measured serum antibodies do not provide reliable and robust estimates of protection against norovirus clinical outcomes in all settings. Immune markers beyond serum antibody titers should be evaluated to identify more robust correlates of protection for norovirus.
+
+{{< pagebreak >}}
+
+# Introduction
+
+Noroviruses cause almost one fifth of acute gastroenteritis cases worldwide and are the leading cause of foodborne illness within the United States [@ahmed2014; @cdc2024]. Noroviruses are classified into ten genogroups, five of which are known to cause disease in humans (GI, GII, GIV, GVIII, and GIX). These genogroups are further classified into genotypes [@glass2009; @cdc24]. Norwalk virus, a genogroup I, genotype 1 (GI.1) virus, is the prototype norovirus strain; GII.4 noroviruses were generally responsible for most of the norovirus cases worldwide over the past three decades; GII.17 noroviruses were the predominant genotype during the 2024-2025 season [@wyatt1974; @parrino1977; @cdc2024; @glass2009; @nordgren2019; @kendra2022; @carlson2024; @barclay2025]. 
+
+Previous norovirus research has indicated limited cross-protection between genogroups; for example, infection with a GI norovirus does not provide protection against future infection from a GII norovirus and vice versa [@karst14; @melhem2016; @ford-siltz21]. Additionally, immunity following either natural infection or vaccination wanes, the duration of protection is uncertain [@parrino1977; @johnson1990; @simmons2013; @karst14; @ford-siltz21]. These factors have led to difficulty developing effective norovirus vaccines and there are currently no licensed vaccines available, though several are in development. 
+
+Assessing vaccine efficacy generally relies on large, costly controlled clinical trials that evaluate protection from infection or disease. However, correlates of protection (CoP), immune markers associated with protection [@prentice89; @lim20; @plotkin2012],  have proven helpful in vaccine development and assessment for diseases such as SARS-CoV-2 [@plotkin2023; @openshaw2022; @gilbert2022; @escudero-perez2023], influenza [@plotkin2010; @cowling2019; @plotkin2023; @hammerton24], and others [@abu-raya2022; @findlow2022; @escudero-perez2023; @ma2025]. There is currently no clear CoP against norovirus. 
+
+Antibodies to human histo-blood group antigens (HBGA), which inhibit norovirus binding to host cells, are one of many putative CoPs for norovirus [@atmar2011; @atmar15]. Norovirus binds to HBGAs in humans, and genetic expression of HBGA within the host impacts susceptibility to the virus [@marionneau2002; @lindesmith03; @ramani16; @melhem2016; @shanker16; @nordgren2019; @ford-siltz21; @reeck2010]. Other potential CoP are norovirus antigenic specific serum IgG and IgA antibodies [@constantini2020; @flitter2025]. Some markers of susceptibility are the presence of a functional fucosyltransferase 2 (FUT2) allele [@haga20; @hutson2005; @reeck2010; @ford-siltz21; @bucardo09] and blood type [@hutson2002; @liao2020; @reeck2010; @bucardo09]. The impact of these factors depends on the specific norovirus genotype [@nordgren2019]. To our knowledge, no prior study has assessed multiple antibodies as CoP across more than one genotype and how those CoP may differ by vaccination status. 
+
+The goal of this study was to assess the relationships between norovirus antibodies and protection against clinical outcomes after live challenge. 
+
+# Methods 
+
+## Data description
+
+The data used for our analyses are from two norovirus virus-like particle (VLP) vaccine efficacy studies involving live virus challenges. The first study ([NCT00973284](https://clinicaltrials.gov/ct2/show/study/NCT00973284)) used a monovalent GI.1 VLP vaccine administered intranasally to evaluate protective efficacy against a GI.1 norovirus challenge [@atmar2011]. We will refer to this study hereafter as IN-Mon. The second study ([NCT01609257](https://clinicaltrials.gov/ct2/show/study/NCT01609257)) used a bivalent GI.1/GII.4 VLP vaccine administered intramuscularly to evaluate efficacy against a GII.4 challenge [@atmar15; @bernstein2015]. We will refer to this study as IM-Biv.
+
+Participants in both studies were randomly assigned to vaccine or placebo groups, received two doses of an experimental norovirus VLP vaccine (intranasal monovalent GI.1 vaccine in IN-Mon and intramuscular bivalent GI.1/GII.4 in IM-Biv), and, at least three or four weeks (in the IN-Mon and IM-Biv studies, respectively) after the second dose, gave sera samples and were challenged with live GI.1 norovirus in IN-Mon and GII.4 norovirus in IM-Biv. In the IM-Biv trial, participants were pre-screened for antibodies for the P domain of the challenge strain enzyme-linked immunosorbent assay (ELISA), with a titer cutoff of $\le$ 1:1600 for eligibility [@bernstein2015]. Participants were observed for four or more days post-challenge in an in-patient setting, and various clinical outcomes were recorded. For more details on these studies, see [@atmar2011] for IN-Mon and [@atmar15; @bernstein2015; @sundararajan15] for IM-Biv. While post-challenge serum samples were collected at multiple time points, we only analyzed the post-vaccination (but pre-challenge) measurements as CoP.
+
+Both trials collected pre-challenge serum antibody titers and recorded infection and disease outcomes after challenge. IN-Mon measured GI.1-specific IgA, IgG, HBGA-blocking, and total binding antibody (or, Pan-Ig) titers, and IM-Biv measured those as well as the respective GII.4-specific antibodies. Detailed descriptions of laboratory methods are listed and cited in the Supplementary Material. We assessed correlations between each natural log transformed titer (hereafter referred to as simply log titer or antibody titer) and protection against clinical outcomes for both trials. We also assessed the impact of vaccine status on the relationships between antibody titer and outcomes. 
+
+## Outcome definitions 
+
+We assessed three outcomes for both studies: protection against infection (InfProt), protection against protocol-defined illness (PDIProt), and illness severity as measured by modified Vesikari scores (MVS). Additionally, the data collected during the IM-Biv study allowed us to assess protection against vomiting or diarrhea of mild or greater severity any day post-challenge (VorDProt) as an additional outcome. Because the purpose was to examine correlates of protection, our binary outcomes (InfProt, VorDProt, PDIProt) were met when the clinical outcome itself was _not_ met. That is, we coded clinical events (no protection) as 0 and absence of clinical events (protection) as 1. We defined PDI as confirmed norovirus infection and acute gastroenteritis, using definitions as listed in the initial study papers [@atmar2011; @bernstein2015]. We defined VorD as PDI with vomiting or diarrhea of mild or greater severity any day post challenge. Since symptom scores only make sense for participants who experienced infection, we only included participants with the infection outcome in MVS analyses [@atmar2011; @bernstein2015].
+
+## Statistical analyses
+
+All titers were natural log transformed prior to model fitting. We fit univariable models to assess correlations between each outcome and log antibody titers. We used Bayesian logistic regression for binary (protection) outcomes and Bayesian negative binomial regression models for Vesikari score outcomes. To account for potential differences in the relationship between log titers and protection by vaccination status, we also included vaccine status and an interaction term between log titers and vaccine status in multivariable regression models. This approach recognizes that vaccination may influence immune responses beyond the biomarkers measured in efficacy studies, potentially altering the association between antibody levels and protection. We used weakly informative priors for all model parameters, which allowed us to aid model performance in a low signal-to-noise ratio data environment (common to many biomedical studies) while still regularizing our estimates towards being skeptical. (see Model Details in Supplement for more information on models and priors selected). Many of the assays used in recording antibody titers had lower limits of detection (LoD). To account for this, we replaced the censored LoD values with imputed values between 0 and the LoD as part of fitting the model (see Supplement for details). For all models, we sampled from the posterior distribution of the parameters using Hamiltonian Monte Carlo implemented via the Stan probabilistic programming language [@standevelopmentteam2024]. We used the fitted models to estimate probabilities of protection against the clinical outcomes described above and the expected MVS. 
+
+The IM-Biv study also reported antibodies to GI.1. Since norovirus antibodies are known to afford little cross-protection, we did not expect to see any meaningful correlations between GI.1 antibodies and outcomes following GII.4 challenge. We nevertheless ran these analyses. As expected, we found almost no associations. This is reported in Supplement Figure 3 and Tables 8-23. 
+
+
+
+## Sensitivity Analyses 
+
+To ensure that LoD imputation did not lead to drastic changes in model results, we fit models without accounting for censoring, using the data as recorded. As some assays did not have clear LoD stated in previous literature, we also fit models with different LoD definitions.
+
+
+## Implementation
+
+We conducted all analyses in `r R.version.string`, using the `tidyverse` suite of packages for data cleaning, processing, and plotting [@wickham2019]; the `renv` package for package management [@renv]; and the `cmdstanr` package for model fitting [@cmdstanr]. We use `tidybayes` and `posterior` packages to extract relevant results and diagnostics from model fits [@tidybayes; @posterior1; @posterior2].
+
+Complete package information, data, and code to reproduce all analyses are available in the Supplement and at <https://github.com/ahgroup/miller-noro-cop-public>.
+
+# Results 
+
+## Study Population
+
+Participant characteristics for both trials are shown in @tbl-one. We analyzed all 84 participants from the monovalent vaccine trial (IN-Mon), and, after removing two participants with missing pre-challenge antibody titer data, 107 participants from the bivalent vaccine trial (IM-Biv) [@atmar2011; @bernstein2015]. @tbl-one shows a summary of the data analyzed.
+
+```{r}
+#| label: tbl-one
+#| tbl-cap: "Summary of antibody levels and outcomes. Pre-challenge Pan-Ig, IgG, IgA, and HBGA-blocking antibodies against the challenge genotype are shown as median and range natural log antibody titers. InfProt is Protection against laboratory confirmed norovirus infection. PDIProt is protection against protocol-defined illness. VorDProt is protection against vomiting or diarrhea caused by norovirus infection (not collected in IN-Mon study). All dichotomous ('-Prot') variables indicate the number and proportion of those protected. MVS is Modified Vesikari Score (only applicable in those with confirmed infection), median and range are shown."
+#| tbl-cap-location: top
+#| echo: false
+readr::read_rds(here::here("results/tables/t1.rds")) |> flextable::autofit()
+```
+
+
+## Univariable regression results
+
+Univariable relationships between GI.1 antibodies and clinical outcomes (InfProt, PDIProt, and MVS) in the IN-Mon study are shown in @fig-monsim. Increasing log titers were associated with an increase in the odds of protection against infection, increase in the odds of protection against PDI, and decreased Vesikari scores. For HBGA-blocking antibodies, which is widely considered a potentially relevant CoP, a one-unit increase in the log antibody titer was associated with an estimated `r print_or(coefs_simple, "prechalpgm_infect_protect")` fold-change in the odds of protection against infection, a `r print_or(coefs_simple, "prechalpgm_pdi_protect")` fold-change in the odds of protection against PDI, and a fold-decrease of `r print_or(coefs_simple, "prechalpgm_vesikari")` in MVS. Other antibody-outcome relationships showed very similar patterns (@fig-monsim). All model coefficients are shown in Supplement Tables 8-25. Model diagnostics (such as prior/posterior samples, tail and bulk ESS, and R-hat) are shown in Supplement Figures 5-8 and Tables 26-27.
+
+GII.4 antibodies in the IM-Biv study [@bernstein2015] showed much weaker relationships between titers and clinical outcomes (@fig-giisim). For HBGA antibodies, we found a  `r print_or(coefs_simple, "giipgm_infect_protect")` fold-change in the odds of protection against infection with a one-unit increase in log titer and a `r print_or(coefs_simple, "giipgm_pdi_protect")` fold-change in the odds of protection against PDI. For both quantities, the credible interval included 1. An increase in log HBGA-blocking antibody titer was associated with a slight fold-decrease of `r print_or(coefs_simple, "giipgm_vesikari")` in MVS.
+
+Other antibody-outcome relationships showed very similar patterns (@fig-monsim), with many estimates of association for the protection outcomes including 1 in the credible interval. 
+
+
+```{r}
+#| label: fig-monsim
+#| fig-cap: "Univariable relationships between pre-challenge GI.1 antibodies and clinical outcomes in IN-Mon. Columns indicate antibody type (Pan-Ig, IgA, IgG, and HBGA-blocking antibodies, respectively). Rows indicate clinical outcomes (protection against infection [InfProt], protection against PDI [PDIProt], and Modified Vesikari score [MVS], respectively). Observed data are included on plots as slightly transluscent points. Triangular points are observations at the lower limit of detection for the relevant assay. The curves show the model fits (mean and 95% credible intervals)."
+#| echo: false
+knitr::include_graphics(here::here("results/figures/prechal_simple_fig.png"))
+```
+
+```{r}
+#| label: fig-giisim
+#| fig-cap: "Univariable relationships between pre-challenge GII.4 antibodies and clinical outcomes in IM-Biv. This study reported an additional outcome, protection against vomiting or diarrhea (VorDProt). Everything else is as described for @fig-monsim."  
+#| echo: false
+knitr::include_graphics(here::here("results/figures/gii_simple_fig.png"))
+```
+
+
+
+## Multivariable regression results 
+
+To further investigate specifically the role of antibodies as CoP following vaccination, we included vaccination status as a model variable. 
+
+Results for the IN-Mon study are shown in @fig-monint. As log antibody titers increase in the vaccine group, we again see a strong increase in the probability of protection. In contrast, for the unvaccinated group relationships are much weaker and more uncertain. Models predicting MVS show patterns that are more similar in vaccine and placebo groups. However, there are differences between antibodies, with Pan-Ig and IgG continuing to show a robust negative association, while IgA and HBGA are weak and inconsistent. For example, a one-unit increase in the log HBGA-blocking antibody titer was associated with an estimated `r print_or(coefs_interaction, "prechalpgm_infect_protect")` fold-change in the odds of protection against infection, a `r print_or(coefs_interaction, "prechalpgm_pdi_protect")` fold-change in the odds of protection against PDI, and a fold-decrease of `r print_or(coefs_interaction, "prechalpgm_vesikari")` in MVS.
+
+
+Results for the IM-Biv study are shown in @fig-giiint. For the vaccinated group, an increase in log antibody titers leads to an inconsistent change in protection, with some antibody-outcome pairs showing increased protection, while others show no increase or even decrease in protection. All of these associations come with large uncertainty. For the unvaccinated group, a more consistent pattern of increased protection with increased antibody titer is seen. For example, for a one-unit increase log HBGA-blocking antibody titer there is a `r print_or(coefs_interaction, "giipgm_infect_protect")` fold-increase in the odds of protection against infection for the unvaccinated group, but the change for the vaccine group is `r print_vac_or("giipgm_infect_protect")`, exhibiting no relationship, and with a wide credible interval which includes 1. Similar patterns are seen for HBGA antibodies other outcomes, as well as for some of the other antibody-outcome pairs (IgA with VorDProt and PDIProt and IgG with InfProt). Similarly, for disease severity as measured by the MVS, correlations are weak and at times not consistent between unvaccinated and vaccinated groups.
+
+
+
+```{r}
+#| label: fig-monint
+#| fig-cap: "Multivariable relationships between pre-challenge GI.1 antibodies and clinical outcomes in IN-Mon, stratified by vaccination status. Green, circular points with solid lines indicate unvaccinated group. Orange, triangular points with dashed lines indicate vaccine group. Everything else as in @fig-monsim."
+#| echo: false
+knitr::include_graphics(here::here("results/figures/prechal_int_fig.png"))
+```
+
+```{r}
+#| label: fig-giiint
+#| fig-cap: "Multivariable relationships between pre-challenge GII.4 antibodies and clinical outcomes in IM-Biv, stratified by vaccination status. This study reported an additional outcome, protection against vomiting or diarrhea (VorDProt). Everything else is as described for @fig-monint."  
+#| echo: false
+knitr::include_graphics(here::here("results/figures/gii_int_fig.png"))
+```
+
+
+
+
+
+## Sensitivity analyses 
+
+Models fit without accounting for limit of detection (LoD) censoring lead to similar results as those that did account for censoring. Models with altered LoD definitions also produced similar results. Results for these analyses are shown in the Supplement (Figures 9-16). 
+
+
+# Discussion
+
+We explored the relationships between antibody titers and clinical outcomes in two human norovirus vaccine and challenge studies. We assessed Pan-Ig, IgA, IgG, and HBGA-blocking antibodies and protection against infection (InfProt), protection against vomiting or diarrhea any day post challenge (VorDProt), protection against protocol-defined illness (PDIProt), and modified Vesikari Scores (MVS) clinical outcomes.  
+
+Regression analyses that did not account for vaccine status showed expected positive correlations between antibody titers and protection or disease reduction. These associations were robust for GI.1, but less so for GII.4. Stratification by vaccine status revealed heterogeneities. For GI.1, antibody levels following vaccination remained strongly correlated with protection against infection or disease, while naturally acquired antibodies in the non-vaccinated group showed weak or no correlation with outcomes. In contrast, for GII.4, antibody levels among the vaccinated showed very weak and inconsistent correlation with protection, while antibody levels among the unvaccinated continued to show a weak, but consistent positive correlation with outcomes. The patterns we observed for GII.4 are consistent with prior results [@atmar15].
+
+Differences in immune responses between the two studies can also be seen in the magnitude of serum antibody responses across studies. This is most clearly noticeable in the fact that the antibody levels for the vaccinated and unvaccinated groups overlap much more for the GI.1 IN-Mon study (@fig-monint) compared to the GII.4 IM-Biv study (@fig-giiint).
+
+Since immune correlates may vary depending on viral binding profiles, immune evasion strategies, or host interactions [@debbink12; @nordgren2019; @ford-siltz21], it is possible that the observed differences between the studies are due to differences in the genotypes of the noroviruses used. In addition to this, the differences in vaccine administration route (intranasal versus intramuscular) can plausibly lead to differentially stimulated immune responses. Intranasal vaccination induces stronger mucosal antibody responses than intramuscular vaccination, which may be more effective against norovirus, which binds to HBGAs on mucosal epithelial cells [@choi2008]. In IN-Mon, serum antibodies may have risen alongside mucosal antibodies, making them appear more protective. In contrast, serum antibodies in IM-Biv may have been similarly effective on their own but appeared less so without the added contribution of mucosal antibodies. Other unobserved factors that influence the observed differences can also not be ruled out.
+
+A major limitation of our analyses is the relatively small sample sizes of both studies. This resulted in wide credible intervals for many of our estimates, making it difficult to draw firm conclusions. The IM-Biv study may have also suffered from the administration of an inoculum dosage that was too low, meaning that non-immune factors may have influenced outcomes. Further, we performed secondary analyses of existing data from clinical trials that were not designed to assess correlates of protection.
+
+Despite these limitations, the heterogenous and, at times, contradictory relationships between antibody titers and clinical outcomes seen in these analyses suggest that the studied serum antibodies are not mechanistic or causal correlates of protection against norovirus infection and disease. If they were, we would expect to see more consistent positive correlations [@lim20].
+
+This indicates that the evaluation of immune response components beyond serum antibody responses is needed to identify a robust, reliable, and, ideally, causal and mechanistic, CoP for norovirus. As vaccine development keeps progressing, such a reliable CoP will facilitate vaccine evaluation and licensure.
+
+
+
+
+
+{{< pagebreak >}}
+
+# Acknowledgments 
+
+**Funding sources**
+
+YS acknowledges partial support from NIH grant GM146612. AH, KK and BAL acknowledge partial support from NIH grant R01GM124280. No other authors declared any relevant funding sources. The funders had no role in the decision to conduct or publish the study or in the formulation of the study.
+
+
+**Conflicts of interest** 
+
+DIB served on advisory board for Hillevax. All other authors declared no potential conflicts of interest. None of these companies were involved in the formulation of the study or the decision to publish or conduct the study. BL has received personal fees from Hillevax and Epidemiologic Research and Methods, outside the submitted work. All other authors declare no potential conflicts of interest.
+
+**Author contributions**
+
+- SLM: conceptualization, methodology, software, formal analysis, data curation, writing - original draft, writing - review and editing, visualization
+- WZB: methodology, validation, writing - review and editing
+- MHJ: validation, writing - review and editing
+- HH: methodology, writing - review and editing
+- KK: investigation, writing - review and editing
+- RLA: investigation, writing - review and editing
+- DIB: investigation, writing - review and editing
+- YS: methodology, writing - review and editing 
+- AKW: methodology, writing - review and editing
+- BAL: investigation, writing - review and editing
+- AH: conceptualization, methodology, writing - review and editing, supervision, funding acquisition
+
+_Data available at <https://github.com/ahgroup/miller-noro-cop-public>._
+
+We acknowledge the use of ChatGPT in text revisions. All changes recommended and implemented by use of AI were then reviewed by co-authors and accepted.
+
+# References 

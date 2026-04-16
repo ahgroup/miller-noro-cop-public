@@ -1,0 +1,829 @@
+---
+title: "Supplement: Evaluation of serum antibodies as correlates of protection against norovirus infection and disease"
+format: 
+  docx:
+    toc: true
+bibliography: ../assets/references/miller-noro-cop.bib
+csl: ../assets/references/aje.csl
+---
+
+```{r}
+#| echo: false
+#| message: false
+#| include: false
+
+library(here)
+library(cmdstanr)
+library(dplyr)
+library(tidyr)
+library(purrr)
+library(tidybayes)
+library(ggplot2)
+library(gtsummary)
+library(flextable)
+library(patchwork)
+library(gtsummary)
+library(flextable)
+library(officer)
+
+```
+
+{{< pagebreak >}}
+
+# Instructions to reproduce results
+
+The Github repository containing all necessary data and code to replicate our analyses and results can be found at: <https://github.com/ahgroup/miller-noro-cop-public>.
+
+
+The analyses are set up as an `R` project. To reproduce this analysis, you will need `R`, as well as the packages cited and listed in the Session Info below. To start, open the `.Rproj` file with RStudio. The project uses `renv` to help ensure reproducibility. Upon downloading the repository, running `renv::restore()` will download all used packages and dependencies in the versions used in conducting this analysis. This will install the `cmdstanr` package along with all others. After this installation, follow the steps listed on this post to complete installation and prepare for model fitting: [Getting started with CmdStanR](https://mc-stan.org/cmdstanr/articles/cmdstanr.html). If you have trouble installing and setting up Stan or `cmdstanr`, you should try asking the Stan discourse forum for help ((https://discourse.mc-stan.org/)[https://discourse.mc-stan.org/]).
+
+The project folder and sub-folders contain README files that provide further information. Each R script is also fully documented to allow easy reproducibility.
+
+To completely replicate our main analysis and recreate figures and tables shown in the main text and supplement, run the code scripts in the following order:
+
+```         
+1)  `code/01-mod-fit-main-analysis.R`
+
+2)  `code/02-fig-gen-main-analysis.R`
+
+3)  `code/03-tbl-gen-main-analysis.R`
+
+```
+
+Code scripts starting with 04-06 and 07-09 run the associated code for sensitivity analyses using different limit of detection definitions and not accounting for censoring, respectively. Script `10-tbl-gen-combined-results.R` uses results aggregated in scripts 03, 06, and 09 to create one overall table organized by model version. 
+
+The `model-functions.R` (or `model-functions-no-censoring.R` for the sensitivity analysis) script will be sourced at the beginning of the model fitting scripts, so it does not need to run explicitly. However, it contains all the code used to fit the models and extract all needed results for plotting and table generation, so any alterations would need to take place in that script. Stan models will be compiled at the beginning of every script where needed, and can be found in the `code/stan-code` folder.
+
+As many of the object and file names are the same across different versions of the analysis (but separated by subfolders), I recommend clearing your environment in between running different versions of the analysis.
+
+General LoD figure and table generation is located in `code/11-lod-figures.R`.
+
+{{< pagebreak >}}
+
+
+# Limits of Detection (LoDs) {#sec-lod}
+
+
+In Atmar et al.'s 2015 paper, the GII.4 HBGA-blocking antibody assay has a described lower limit of detection (LoD) "...titer of 1:184, and values \<1:184 were assigned a value of 1:92" [@atmar15]. However, we identified seven observations between 92 and 184 (@tbl-giipgmlodtab). We treated these seven values, as well as all those entered as 92, as values below the limit of detection in analyses to be consistent with previous published methods.
+
+In Reeck et al.'s 2010 paper, the GI.1 HBGA-blocking assays section states that "a value of 12.5 was assigned to samples with a BT50 of \<25" [@reeck2010]. This matches what we observed in the data (@tbl-prechalpgmlodtab). All values entered as 12.5 were treated as below the limit of detection.
+
+Neither IgA nor IgG had clear limits of detection defined in previous literature. For these, we assessed the lowest titers observed, which also had clear clustering. GII.4 IgA showed showed clustering at the lowest value of 3.1 in IM-Biv (@tbl-giiigalodtab), while GI.1 IgA showed clustering at the lowest value of 0.13 in IN-Mon (@tbl-prechaligalodtab). GII.4 IgG showed clustering at the lowest value of 1.6 in IM-Biv (@tbl-giiigglodtab). GI.1 IgG did not show any apparent clustering in IN-Mon (@tbl-prechaligglodtab). For all but GI.1 IgG (which did not appear to have any LoD met), all values at the lowest recorded value were treated as below the limit of detection. Pan-Ig did not appear to have any lower LoD met in either dataset (@fig-monvactiters, @fig-bivvactiters). 
+
+In our main analysis, we used a Bayesian model-based imputation strategy. We treated observed titers $x_{a,i}^*$ as latent variables drawn from a normal distribution with mean $\mu_x$ and variance $\sigma_x^2$. The reported titer $x_i$ is censored at the lower limit of detection (LoD) $x_{min}$ for most antibodies (see descriptions in Limits of Detection (LoDs) section). As part of the model fitting process, we used completely observed (i.e., uncensored) values of the observed log-titers to estimate the parameters of this latent normal distribution, and we used the estimated latent distribution to sample constrained imputed values below the LoD for censored values. Our model then estimates the regression parameters conditional on these imputed values. Because of the Bayesian nature of the models, the uncertainty in imputation is propagated through all of the credible intervals estimated this way.
+
+As a sensitivity analysis, we treated the LoD as twice the lowest recorded titer value in antibodies with clustering at the lowest value. This type of imputation with a constant is the standard method used in immunological assays, but is known to produce unreliable and biased estimates. This analysis matches HBGA-blocking antibody assay descriptions, and appears similar in IgA and IgG data (GII.4 IgA has one value just below double the lowest value of 3.1, but we believe this could be due to rounding). This means that, prior to model fitting, we imputed values between 0 and twice the lowest titer value for each antibody. In a sensitivity analysis, we changed the LoD definition to simply the lowest observed titer. This did not appear to have any meaningful impact on results (see Alternate limit of detection section). In another sensitivity analysis, we treated all titer values as recorded and did not account for any censoring. This also did not appear to have a meaningful impact on results (see No censoring section). 
+
+
+
+
+::::: {layout="[0.5, 0.5]"}
+::: {#firstcol}
+```{r}
+#| echo: false
+#| message: false
+#| warning: false
+#| label: tbl-giipgmlodtab
+#| tbl-cap: "GII.4 HBGA-blocking antibody titers <= 184 in IM-Biv."
+
+readRDS(
+  here::here("results/tables/giipgm_lod_tab")) |> 
+  flextable::autofit()
+```
+:::
+
+::: {#secondcol}
+```{r}
+#| echo: false
+#| message: false
+#| warning: false
+#| label: tbl-prechalpgmlodtab
+#| tbl-cap: "GI.1 HBGA-blocking antibody titers <= 25 in IN-Mon."
+
+readRDS(
+  here::here("results/tables/prechalpgm_lod_tab")) |> 
+  flextable::autofit()
+```
+:::
+:::::
+
+::::: {layout="[0.5, 0.5]"}
+::: {#firstcol}
+
+```{r}
+#| echo: false
+#| message: false
+#| warning: false
+#| label: tbl-giiigalodtab
+#| tbl-cap: "GII.4 IgA antibody titers <= 6.2 in IM-Biv."
+
+readRDS(
+  here::here("results/tables/giiiga_lod_tab")) |> 
+  flextable::autofit()
+```
+:::
+
+::: {#secondcol}
+```{r}
+#| echo: false
+#| message: false
+#| warning: false
+#| label: tbl-prechaligalodtab
+#| tbl-cap: "GI.1 IgA antibody titers <= 0.26 in IN-Mon."
+
+readRDS(
+  here::here("results/tables/prechaliga_lod_tab")) |> 
+  flextable::autofit()
+```
+:::
+:::::
+
+::::: {layout="[0.5, 0.5]"}
+::: {#firstcol}
+```{r}
+#| echo: false
+#| message: false
+#| warning: false
+#| label: tbl-giiigglodtab
+#| tbl-cap: "GII.4 IgG antibody titers <= 3.2 in IM-Biv."
+
+readRDS(
+  here::here("results/tables/giiigg_lod_tab")) |> 
+  flextable::autofit()
+```
+:::
+
+::: {#secondcol}
+```{r}
+#| echo: false
+#| message: false
+#| warning: false
+#| label: tbl-prechaligglodtab
+#| tbl-cap: "GI.1 IgG antibody titers <= 0.1 in IN-Mon."
+
+readRDS(
+  here::here("results/tables/prechaligg_lod_tab")) |> 
+  flextable::autofit()
+```
+:::
+:::::
+
+```{r out.width="80%"}
+#| echo: false
+#| message: false
+#| warning: false 
+#| label: fig-monvactiters
+#| fig-cap: "Distributions of log antibody titers for IN-Mon. Lowest raw titer value listed on each histogram."
+
+knitr::include_graphics(
+  here::here("results/figures/monvac_hists.png")
+)
+```
+
+```{r out.width="80%"}
+#| echo: false
+#| message: false
+#| warning: false 
+#| label: fig-bivvactiters
+#| fig-cap: "Distributions of log antibody titers for IM-Biv. Lowest raw titer value listed on each histogram."
+
+knitr::include_graphics(
+  here::here("results/figures/bivvac_hists.png")
+)
+```
+
+{{< pagebreak >}}
+
+
+# Supplemental Methods
+
+## Model details
+
+We assumed that the protection outcomes ($B_{a,i}$) follow a Bernoulli distribution with parameter $p_{a,i}$, where $a$ denotes the particular antibody measured by the titer and $i$ denotes the individual. The parameter $p_{a, i}$ is the probability that individual $i$ is protected from the specified outcome given their measured titer to antibody $a$. We assumed that Modified Vesikari Scores ($S_{a,i}$) follow a negative binomial distribution with mean parameter $\mu_{a,i}$ and overdispersion parameter $\phi$. We assumed the respective relationships between $p$ and $\mu$ and covariates of interest ($\log(x^*_{a,i})$ and $(v_i)$) followed a linear model and that all models were independent[@mcelreath2020; @standevelopmentteam2024]. For all models, we estimated the parameters using Hamiltonian Monte Carlo.
+
+We used Stan [@standevelopmentteam2024] with the `cmdstanr` backend [@cmdstanr] to implement our Hamiltonian Monte Carlo Sampler. We used Stan's No U-Turn Sampler (NUTS) to draw samples from the joint posterior distribution of the parameters. Specifically we ran 500 warmup iterations and 1000 sampling iterations per chain with 8 parallel chains, resulting in 8000 final samples per parameter. We set the adaptive delta of the sampler to 0.8 and the maximum tree depth of the symplectic integrator to 10. We assessed the convergence and mixing of our chains before interpreting the results, and diagnostics for our models are shown in a later section.
+
+The negative binomial model is mathematically equivalent to a gamma poisson model, where the observed count outcome follows a Poisson distribution. However, the Poisson rate parameter itself follows a gamma distribution which allows for the control of overdispersion and allows us to capture heterogeneity in the rate of score-increasing events across individuals. We use the negative binomial distribution to the computationally efficient mean/dispersion parametrization offered by Stan.
+
+We specified weakly informative priors for regression coefficients ($\alpha$ and $\beta_{(\cdot)}$) to allow for a braod range of plausible values. We gave the overdispersion parameter $\phi$ in the negative binomial model a half-Student’s $t$ prior to ensure flexibility while constraining it to positive values. We specified three degrees of freedom for all (location-scale) Student’s $t$ priors to encode our prior belief that the parameters have well-behaved posterior distributions with defined means and variances. The Student’s $t$ distribution allows for parameters to become large if the data support a high variance.
+
+$$
+\begin{aligned}
+B_{a,i} &\sim \text{Bernoulli}(p_{a,i})\\
+p_{a,i} &=\alpha + \beta_1(\log(x^*_{a,i})) + \beta_2(v_i) + \beta_3(\log(x^*_{a,i}) \cdot v_i)\\ 
+x^*_{a,i} &\sim \text{Normal}(\mu_{x}, \sigma^2_x)\\
+x_i &= \begin{cases}
+x_{\min}, & x_i^* \leq x_{\min} \\
+x_i^*, & x_i^* > x_{\min}\\
+\end{cases} \\
+\mu_{x} &\sim \text{Student's } t(3,0,2)\\
+\sigma_x^2 &\sim \text{Student's }t^+(3,0,2)\\
+\alpha, \beta_{(\cdot)} &\sim \text{Normal}(0, 10) \\
+\end{aligned}
+$$
+
+
+$$
+\begin{aligned}
+S_{a,i} &\sim \text{NegativeBinomial}(\mu_{a,i}, \phi)\\
+\mu_{a,i} &= \alpha + \beta_1(\log(x^*_{a,i})) + \beta_2(v_i) + \beta_3(\log(x^*_{a,i}) \cdot v_i)\\ 
+x^*_{a,i} &\sim \text{Normal}(\mu_{x}, \sigma^2_x)\\
+x_i &= \begin{cases}
+x_{\min}, & x_i^* \leq x_{\min} \\
+x_i^*, & x_i^* > x_{\min}\\
+\end{cases} \\
+\mu_{x} &\sim \text{Student's } t(3,0,2)\\
+\sigma_x^2 &\sim \text{Student's }t^+(3,0,2)\\
+\alpha, \beta_{(\cdot)} &\sim \text{Normal}(0, 10) \\
+\phi &\sim \text{Student's }t^+(3,0,4)
+\end{aligned}
+$$
+
+We used the fitted models to estimate probabilities of protection against the clinical outcomes described above and expected MVS. Univariable models only included $\alpha$ and $\beta_1$ parameters. Multivariable models included those parameters as well as $\beta_2$ and $\beta_3$.
+
+
+# Supplemental Results
+
+@tbl-oneraw shows the same information as Table 1 in the main text, with the only difference being that all antibody summaries here are based on raw reported antibody titers (as opposed to natural log titers used in the main text).
+
+```{r}
+#| label: tbl-oneraw
+#| tbl-cap: "Summary of antibody levels and outcomes. Pre-challenge Pan-Ig, IgG, IgA, and HBGA-blocking antibodies against the challenge genotype are shown as median and range raw antibody titers. InfProt is Protection against laboratory confirmed norovirus infection. PDIProt is protection against protocol-defined illness. VorDProt is protection against vomiting or diarrhea caused by norovirus infection (not collected in IN-Mon study). All dichotomous ('-Prot') variables indicate the number and proportion of those protected. MVS is Modified Vesikari Score (only applicable in those with confirmed infection), median and range are shown."
+#| tbl-cap-location: top
+#| echo: false
+readr::read_rds(here::here("results/tables/t1_raw.rds")) |> flextable::autofit()
+```
+
+## Study titer ranges by treatment group
+
+While the IM-Biv study excluded individuals with high pre-vaccine titers [@atmar15], the ranges of all antibody titers were higher in IM-Biv than IN-Mon. Because of this, we do not believe the different inclusion criteria impact our conclusions. 
+
+```{r}
+#| label: tbl-titerranges
+#| tbl-cap: "Ranges of antibody titers by study and treatment group"
+#| echo: false
+
+readRDS(
+  here::here(
+    "results/tables/titer_ranges.rds"
+  ) 
+) |> 
+  flextable::autofit()
+```
+
+
+## GI.1 antibody relationships in IM-Biv
+
+The relationships between GI.1 serum antibodies and protection against norovirus outcomes after GII.4 live virus challenge were generally similar, if slightly weaker, to associated GII.4 antibodies (@fig-nvsim, @fig-nvint). This was unsurprising as, while norovirus antibodies are not typically cross-protective, the GI.1 antibodies likely increased with the GII.4 antibodies after bivalent vaccination. 
+
+```{r out.width="80%"}
+#| label: fig-nvsim
+#| fig-cap: "Univariable relationships and 95% credible intervals between GI.1 antibodies and clinical outcomes in IM-Biv. Columns are separated by antibody type (from left, Pan-Ig, IgA, IgG, and HBGA-blocking antibodies. Rows are separated by clinical outcomes (from top, protection against infection [InfProt], protection against VorD [VorDProt], protection against PDI [PDIProt], and Modified Vesikari score [MVS]). Raw outcomes are included on plots as points."
+#| echo: false
+knitr::include_graphics(here::here("results/figures/nv_simple_fig.png"))
+```
+
+```{r out.width="80%"}
+#| label: fig-nvint
+#| fig-cap: "Univariable relationships and 95% credible intervals between GI.1 antibodies and clinical outcomes in the IM-Biv. Columns are separated by antibody type (from left, Pan-Ig, IgA, IgG, and HBGA-blocking antibodies. Rows are separated by clinical outcomes (from top, protection against infection [InfProt], protection against VorD [VorDProt], protection against PDI [PDIProt], and Modified Vesikari score [MVS]). Raw outcomes are included on plots as points. Green, circular points with solid lines indicate placebo group. Orange, triangular points with dashed lines indicate vaccine group."
+#| echo: false
+knitr::include_graphics(here::here("results/figures/nv_int_fig.png"))
+```
+
+## Model coefficients
+
+Exponentiated model coefficients for all models are presented in the following tables (@tbl-simcoefmain, @tbl-intcoefmain, @tbl-simcoef1, @tbl-simcoef2, @tbl-simcoef3, @tbl-simcoef4, @tbl-simcoef5, @tbl-simcoef6, @tbl-simcoef7, @tbl-simcoef8, @tbl-intcoef1, @tbl-intcoef2, @tbl-intcoef3, @tbl-intcoef4, @tbl-intcoef5, @tbl-intcoef6, @tbl-intcoef7, @tbl-intcoef8). @tbl-simcoefmain and @tbl-intcoefmain show results for the primary analysis, as described in the main text. The remaining tables show results from the sensitivity analyses. These tables are separated by antibody, and within tables, coefficients are grouped by model type (censoring, no censoring, and alternate LoD), coefficient, and then model outcome. Different model types typically had similar coefficients. 
+
+In all coefficient tables, exponentiated alpha coefficients are the odds of protection for individuals who have a log titer of 0 in protection models. In MVS models, exponentiated alpha coefficients are the expected MVS when the log titer is 0. Exponentiated beta coefficients are the odds ratios for protection outcomes, or, the expected fold change in MVS associated with a one unit increase in log antibody titer. For examples of how to interpret the values in these tables, see the main text. Because it is not typical to observe log titers of 0 (or raw titers of exactly 1), and because it is not as clinically relevant, we do not discuss alpha values in detail.
+
+```{r}
+#| echo: false
+#| message: false
+#| warning: false
+#| label: tbl-simcoefmain
+#| tbl-cap: "Exponentiated alpha and beta coefficients for all univariable regression models from primary analysis (as described in main text). Exponentiated alpha coefficients are the odds of protection for individuals who have a log titer of 0 in protection models. In MVS models, exponentiated alpha coefficients are the expected MVS when the log titer is 0. Exponentiated beta coefficients are the odds ratios for protection outcomes, or, the expected fold change in MVS associated with a one unit increase in log antibody titer."
+
+readRDS(
+  here::here(
+    "results/tables/coefs_table_main.Rds"
+  )
+) |> 
+  flextable::autofit()
+```
+
+```{r}
+#| echo: false
+#| message: false
+#| warning: false
+#| label: tbl-intcoefmain
+#| tbl-cap: "Exponentiated alpha and beta coefficients for all multivariable regression models from primary analysis (as described in main text). Exponentiated alpha coefficients are the odds of protection for individuals who have a log titer of 0 in protection models. In MVS models, exponentiated alpha coefficients are the expected MVS when the log titer is 0. Exponentiated beta coefficients are the odds ratios for protection outcomes, or, the expected fold change in MVS associated with a one unit increase in log antibody titer."
+
+readRDS(
+  here::here(
+    "results/tables/coefs_table_int_main.Rds"
+  )
+) |> 
+  flextable::autofit()
+```
+
+```{r}
+#| echo: false
+#| message: false
+#| warning: false
+#| label: tbl-simcoef1
+#| tbl-cap: "Exponentiated alpha and beta coefficients for GI.1 Pan-Ig antibodies in IN-Mon simple regression models. Exponentiated alpha coefficients are the odds of protection for individuals who have a log titer of 0 in protection models. In MVS models, exponentiated alpha coefficients are the expected MVS when the log titer is 0. Exponentiated beta coefficients are the odds ratios for protection outcomes, or, the expected fold change in MVS associated with a one unit increase in log antibody titer"
+
+readRDS(
+  here::here(
+    "results/tables/coefs_tables_simple.Rds"
+  )
+)[[1]] |> 
+  flextable::autofit()
+
+```
+
+{{< pagebreak >}}
+
+```{r}
+#| echo: false
+#| message: false
+#| warning: false
+#| label: tbl-simcoef2
+#| tbl-cap: "Exponentiated alpha and beta coefficients for GI.1 IgG antibodies in IN-Mon simple regression models. Exponentiated alpha coefficients are the odds of protection for individuals who have a log titer of 0 in protection models. In MVS models, exponentiated alpha coefficients are the expected MVS when the log titer is 0. Exponentiated beta coefficients are the odds ratios for protection outcomes, or, the expected fold change in MVS associated with a one unit increase in log antibody titer."
+
+readRDS(
+  here::here(
+    "results/tables/coefs_tables_simple.Rds"
+  )
+)[[2]] |> 
+  flextable::autofit()
+
+```
+
+{{< pagebreak >}}
+
+```{r}
+#| echo: false
+#| message: false
+#| warning: false
+#| label: tbl-simcoef3
+#| tbl-cap: "Exponentiated alpha and beta coefficients for GI.1 IgA antibodies in IN-Mon simple regression models. Exponentiated alpha coefficients are the odds of protection for individuals who have a log titer of 0 in protection models. In MVS models, exponentiated alpha coefficients are the expected MVS when the log titer is 0. Exponentiated beta coefficients are the odds ratios for protection outcomes, or, the expected fold change in MVS associated with a one unit increase in log antibody titer"
+
+readRDS(
+  here::here(
+    "results/tables/coefs_tables_simple.Rds"
+  )
+)[[3]] |> 
+  flextable::autofit()
+
+```
+
+{{< pagebreak >}}
+
+```{r}
+#| echo: false
+#| message: false
+#| warning: false
+#| label: tbl-simcoef4
+#| tbl-cap: "Exponentiated alpha and beta coefficients for GI.1 HBGA-blocking antibodies in IN-Mon simple regression models. Exponentiated alpha coefficients are the odds of protection for individuals who have a log titer of 0 in protection models. In MVS models, exponentiated alpha coefficients are the expected MVS when the log titer is 0. Exponentiated beta coefficients are the odds ratios for protection outcomes, or, the expected fold change in MVS associated with a one unit increase in log antibody titer"
+
+readRDS(
+  here::here(
+    "results/tables/coefs_tables_simple.Rds"
+  )
+)[[4]] |> 
+  flextable::autofit()
+
+```
+
+{{< pagebreak >}}
+
+```{r}
+#| echo: false
+#| message: false
+#| warning: false
+#| label: tbl-simcoef5
+#| tbl-cap: "Exponentiated alpha and beta coefficients for GII.4 Pan-Ig antibodies in IN-Mon simple regression models. Exponentiated alpha coefficients are the odds of protection for individuals who have a log titer of 0 in protection models. In MVS models, exponentiated alpha coefficients are the expected MVS when the log titer is 0. Exponentiated beta coefficients are the odds ratios for protection outcomes, or, the expected fold change in MVS associated with a one unit increase in log antibody titer."
+
+readRDS(
+  here::here(
+    "results/tables/coefs_tables_simple.Rds"
+  )
+)[[5]] |> 
+  flextable::autofit()
+
+```
+
+{{< pagebreak >}}
+
+```{r}
+#| echo: false
+#| message: false
+#| warning: false
+#| label: tbl-simcoef6
+#| tbl-cap: "Exponentiated alpha and beta coefficients for GII.4 IgA antibodies in IN-Mon simple regression models. Exponentiated alpha coefficients are the odds of protection for individuals who have a log titer of 0 in protection models. In MVS models, exponentiated alpha coefficients are the expected MVS when the log titer is 0. Exponentiated beta coefficients are the odds ratios for protection outcomes, or, the expected fold change in MVS associated with a one unit increase in log antibody titer."
+
+readRDS(
+  here::here(
+    "results/tables/coefs_tables_simple.Rds"
+  )
+)[[6]] |> 
+  flextable::autofit()
+
+```
+
+{{< pagebreak >}}
+
+```{r}
+#| echo: false
+#| message: false
+#| warning: false
+#| label: tbl-simcoef7
+#| tbl-cap: "Exponentiated alpha and beta coefficients for GII.4 IgG antibodies in IN-Mon simple regression models. Exponentiated alpha coefficients are the odds of protection for individuals who have a log titer of 0 in protection models. In MVS models, exponentiated alpha coefficients are the expected MVS when the log titer is 0. Exponentiated beta coefficients are the odds ratios for protection outcomes, or, the expected fold change in MVS associated with a one unit increase in log antibody titer."
+
+readRDS(
+  here::here(
+    "results/tables/coefs_tables_simple.Rds"
+  )
+)[[7]] |> 
+  flextable::autofit()
+
+```
+
+{{< pagebreak >}}
+
+```{r}
+#| echo: false
+#| message: false
+#| warning: false
+#| label: tbl-simcoef8
+#| tbl-cap: "Exponentiated alpha and beta coefficients for GII.4 HBGA-blocking antibodies in IN-Mon simple regression models. Exponentiated alpha coefficients are the odds of protection for individuals who have a log titer of 0 in protection models. In MVS models, exponentiated alpha coefficients are the expected MVS when the log titer is 0. Exponentiated beta coefficients are the odds ratios for protection outcomes, or, the expected fold change in MVS associated with a one unit increase in log antibody titer."
+
+readRDS(
+  here::here(
+    "results/tables/coefs_tables_simple.Rds"
+  )
+)[[8]] |> 
+  flextable::autofit()
+
+```
+
+{{< pagebreak >}}
+
+```{r}
+#| echo: false
+#| message: false
+#| warning: false
+#| label: tbl-intcoef1
+#| tbl-cap: "Exponentiated alpha and beta coefficients for GI.1 Pan-Ig antibodies in IN-Mon interaction regression models. Beta_1 is log titer, beta_2 is vaccine status, and beta_3 is the interaction between beta_1 and beta_2. Exponentiated alpha coefficients are the odds of protection for individuals who have a log titer of 0 in protection models. In MVS models, exponentiated alpha coefficients are the expected MVS when the log titer is 0. Exponentiated beta coefficients are the odds ratios for protection outcomes, or, the expected fold change in MVS associated with a one unit increase in log antibody titer."
+
+readRDS(
+  here::here(
+    "results/tables/coefs_tables_interaction.Rds"
+  )
+)[[1]] |> 
+  flextable::autofit()
+
+```
+
+{{< pagebreak >}}
+
+```{r}
+#| echo: false
+#| message: false
+#| warning: false
+#| label: tbl-intcoef2
+#| tbl-cap: "Exponentiated alpha and beta coefficients for GI.1 IgG antibodies in IN-Mon interaction regression models. Beta_1 is log titer, beta_2 is vaccine status, and beta_3 is the interaction between beta_1 and beta_2. Exponentiated alpha coefficients are the odds of protection for individuals who have a log titer of 0 in protection models. In MVS models, exponentiated alpha coefficients are the expected MVS when the log titer is 0. Exponentiated beta coefficients are the odds ratios for protection outcomes, or, the expected fold change in MVS associated with a one unit increase in log antibody titer."
+
+readRDS(
+  here::here(
+    "results/tables/coefs_tables_interaction.Rds"
+  )
+)[[2]] |> 
+  flextable::autofit()
+
+```
+
+{{< pagebreak >}}
+
+```{r}
+#| echo: false
+#| message: false
+#| warning: false
+#| label: tbl-intcoef3
+#| tbl-cap: "Exponentiated alpha and beta coefficients for GI.1 IgA antibodies in IN-Mon interaction regression models. Beta_1 is log titer, beta_2 is vaccine status, and beta_3 is the interaction between beta_1 and beta_2. Exponentiated alpha coefficients are the odds of protection for individuals who have a log titer of 0 in protection models. In MVS models, exponentiated alpha coefficients are the expected MVS when the log titer is 0. Exponentiated beta coefficients are the odds ratios for protection outcomes, or, the expected fold change in MVS associated with a one unit increase in log antibody titer."
+
+readRDS(
+  here::here(
+    "results/tables/coefs_tables_interaction.Rds"
+  )
+)[[3]] |> 
+  flextable::autofit()
+
+```
+
+{{< pagebreak >}}
+
+```{r}
+#| echo: false
+#| message: false
+#| warning: false
+#| label: tbl-intcoef4
+#| tbl-cap: "Exponentiated alpha and beta coefficients for GI.1 HBGA-blocking antibodies in IN-Mon interaction regression models. Beta_1 is log titer, beta_2 is vaccine status, and beta_3 is the interaction between beta_1 and beta_2. Exponentiated alpha coefficients are the odds of protection for individuals who have a log titer of 0 in protection models. In MVS models, exponentiated alpha coefficients are the expected MVS when the log titer is 0. Exponentiated beta coefficients are the odds ratios for protection outcomes, or, the expected fold change in MVS associated with a one unit increase in log antibody titer."
+
+readRDS(
+  here::here(
+    "results/tables/coefs_tables_interaction.Rds"
+  )
+)[[4]] |> 
+  flextable::autofit()
+
+```
+
+{{< pagebreak >}}
+
+```{r}
+#| echo: false
+#| message: false
+#| warning: false
+#| label: tbl-intcoef5
+#| tbl-cap: "Exponentiated alpha and beta coefficients for GII.4 Pan-Ig antibodies in IN-Mon interaction regression models. Beta_1 is log titer, beta_2 is vaccine status, and beta_3 is the interaction between beta_1 and beta_2. Exponentiated alpha coefficients are the odds of protection for individuals who have a log titer of 0 in protection models. In MVS models, exponentiated alpha coefficients are the expected MVS when the log titer is 0. Exponentiated beta coefficients are the odds ratios for protection outcomes, or, the expected fold change in MVS associated with a one unit increase in log antibody titer."
+
+readRDS(
+  here::here(
+    "results/tables/coefs_tables_interaction.Rds"
+  )
+)[[5]] |> 
+  flextable::autofit()
+
+```
+
+{{< pagebreak >}}
+
+```{r}
+#| echo: false
+#| message: false
+#| warning: false
+#| label: tbl-intcoef6
+#| tbl-cap: "Exponentiated alpha and beta coefficients for GII.4 IgA antibodies in IN-Mon interaction regression models. Beta_1 is log titer, beta_2 is vaccine status, and beta_3 is the interaction between beta_1 and beta_2. Exponentiated alpha coefficients are the odds of protection for individuals who have a log titer of 0 in protection models. In MVS models, exponentiated alpha coefficients are the expected MVS when the log titer is 0. Exponentiated beta coefficients are the odds ratios for protection outcomes, or, the expected fold change in MVS associated with a one unit increase in log antibody titer."
+
+readRDS(
+  here::here(
+    "results/tables/coefs_tables_interaction.Rds"
+  )
+)[[6]] |> 
+  flextable::autofit()
+
+```
+
+{{< pagebreak >}}
+
+```{r}
+#| echo: false
+#| message: false
+#| warning: false
+#| label: tbl-intcoef7
+#| tbl-cap: "Exponentiated alpha and beta coefficients for GII.4 IgG antibodies in IN-Mon interaction regression models. Beta_1 is log titer, beta_2 is vaccine status, and beta_3 is the interaction between beta_1 and beta_2. Exponentiated alpha coefficients are the odds of protection for individuals who have a log titer of 0 in protection models. In MVS models, exponentiated alpha coefficients are the expected MVS when the log titer is 0. Exponentiated beta coefficients are the odds ratios for protection outcomes, or, the expected fold change in MVS associated with a one unit increase in log antibody titer."
+
+readRDS(
+  here::here(
+    "results/tables/coefs_tables_interaction.Rds"
+  )
+)[[7]] |> 
+  flextable::autofit()
+
+```
+
+{{< pagebreak >}}
+
+```{r}
+#| echo: false
+#| message: false
+#| warning: false
+#| label: tbl-intcoef8
+#| tbl-cap: "Exponentiated alpha and beta coefficients for GII.4 HBGA-blocking antibodies in IN-Mon interaction regression models. Beta_1 is log titer, beta_2 is vaccine status, and beta_3 is the interaction between beta_1 and beta_2. Exponentiated alpha coefficients are the odds of protection for individuals who have a log titer of 0 in protection models. In MVS models, exponentiated alpha coefficients are the expected MVS when the log titer is 0. Exponentiated beta coefficients are the odds ratios for protection outcomes, or, the expected fold change in MVS associated with a one unit increase in log antibody titer."
+
+readRDS(
+  here::here(
+    "results/tables/coefs_tables_interaction.Rds"
+  )
+)[[8]] |> 
+  flextable::autofit()
+
+```
+
+{{< pagebreak >}}
+
+## Model diagnostics 
+
+Across analysis, posterior sample distributions appeared to be largely informed by the data, indicating that the priors were weakly influential (@fig-simsam1, @fig-simsam2, @fig-intsam1, @fig-intsam2). Other diagnostics indicated chains were mixed and models sufficiently sampled from the parameter space (@tbl-simdiag, @tbl-intdiag). For all of our models, the maximum $\hat{R}$ was less than $1.01$, indicating good chain mixing; there were very few (if any) divergent transitions, treedepth exceedences, or low eBFMI chains; and both ESS values were greater than 1000.
+
+```{r out.width="80%"}
+#| echo: false
+#| message: false
+#| warning: false
+#| label: fig-simsam1
+#| fig-cap: "Prior and posterial samples for alpha and beta parameters in IN-Mon simple regression models."
+#| fig-pos: H
+
+knitr::include_graphics(
+  here::here(
+    "results/figures/prechal_sim_sample_fig.png"
+  )
+)
+
+```
+
+```{r out.width="80%"}
+#| echo: false
+#| message: false
+#| warning: false
+#| label: fig-simsam2
+#| fig-cap: "Prior and posterial samples for alpha and beta parameters in GII.4 IM-Biv simple regression models."
+#| fig-pos: H
+
+knitr::include_graphics(
+  here::here(
+    "results/figures/gii_sim_sample_fig.png"
+  )
+)
+
+```
+
+```{r out.width="80%"}
+#| echo: false
+#| message: false
+#| warning: false
+#| label: fig-intsam1
+#| fig-cap: "Prior and posterial samples for alpha and beta1, beta2, and beta3 parameters in IN-Mon multivariable regression models."
+#| fig-pos: H
+
+knitr::include_graphics(
+  here::here(
+    "results/figures/prechal_int_sample_fig.png"
+  )
+)
+
+```
+
+```{r out.width="80%"}
+#| echo: false
+#| message: false
+#| warning: false
+#| label: fig-intsam2
+#| fig-cap: "Prior and posterial samples for alpha and beta1, beta2, and beta3 parameters in GII.4 IM-Biv multivariable regression models."
+#| fig-pos: H
+
+knitr::include_graphics(
+  here::here(
+    "results/figures/gii_int_sample_fig.png"
+  )
+)
+
+```
+
+```{r}
+#| echo: false
+#| message: false
+#| warning: false
+#| label: tbl-simdiag
+#| tbl-cap: "Diagnostics for all simple regression models."
+
+
+readRDS(
+  here::here(
+    "results/tables/diags_simple.Rds"
+  )
+) |> 
+  flextable::autofit()
+
+```
+
+```{r}
+#| echo: false
+#| message: false
+#| warning: false
+#| label: tbl-intdiag
+#| tbl-cap: "Diagnostics for all multivariable regression models."
+
+
+
+readRDS(
+  here::here(
+    "results/tables/diags_interaction.Rds"
+  )
+) |> 
+  flextable::autofit()
+
+```
+
+## Sensitivity Analysis Results
+
+
+
+
+### Alternate limit of detection (LoD) values {#sec-dl}
+
+The following are results for our sensitivity analysis that accounted for censoring at the limit of detection, but set the LoD at the actual lowest value, rather than twice the lowest value.
+
+We did not see qualitatively different results between the analysis that set the LoD at twice the lowest value and the analysis that set the LoD at the actual lowest value, and so we do not believe the LoD did not meaningfully impact the internal validity of our study.
+
+```{r out.width="80%"}
+#| label: fig-monsimdl
+#| fig-cap: "Univariable relationships between GI.1 antibodies and clinical outcomes in IN-Mon. Columns are separated by antibody type (from left, Pan-Ig, IgA, IgG, and HBGA-blocking antibodies. Rows are separated by clinical outcomes (from top, protection against infection [InfProt], protection against PDI [PDIProt], and Modified Vesikari score [MVS]). Raw outcomes are included on plots aspoints."
+#| echo: false
+#| fig-pos: H
+
+knitr::include_graphics(here::here("results/figures/different-lod/prechal_simple_fig.png"))
+```
+
+```{r out.width="80%"}
+#| label: fig-giisimdl
+#| fig-cap: "Univariable relationships and 95% credible intervals between GII.4 antibodies and clinical outcomes in IM-Biv. Columns are separated by antibody type (from left, Pan-Ig, IgA, IgG, and HBGA-blocking antibodies. Rows are separated by clinical outcomes (from top, protection against infection [InfProt], protection against VorD [VorDProt], protection against PDI [PDIProt], and Modified Vesikari score [MVS]). Raw outcomes are included on plots as points."
+#| echo: false
+#| fig-pos: H
+
+knitr::include_graphics(here::here("results/figures/different-lod/gii_simple_fig.png"))
+```
+
+
+```{r out.width="80%"}
+#| label: fig-monintdl
+#| fig-cap: "Multivariable relationships and 95% credible intervals between GI.1 antibodies and clinical outcomes in IN-Mon. Columns are separated by antibody type (from left, Pan-Ig, IgA, IgG, and HBGA-blocking antibodies. Rows are separated by clinical outcomes (from top, protection against infection [InfProt], protection against PDI [PDIProt], and Modified Vesikari score [MVS]). Raw outcomes are included on plots as points. Green, circular points with solid lines indicate placebo group. Orange, triangular points with dashed lines indicate vaccine group."
+#| echo: false
+#| fig-pos: H
+
+knitr::include_graphics(here::here("results/figures/different-lod/prechal_int_fig.png"))
+```
+
+
+```{r out.width="80%"}
+#| label: fig-giiintdl
+#| fig-cap: "Multivariable relationships and 95% credible intervals between GII.4 antibodies and clinical outcomes in IM-Biv. Columns are separated by antibody type (from left, Pan-Ig, IgA, IgG, and HBGA-blocking antibodies. Rows are separated by clinical outcomes (from top, protection against infection [InfProt], protection against VorD [VorDProt], protection against PDI [PDIProt], and Modified Vesikari score [MVS]). Raw outcomes are included on plots as points. Green, circular points with solid lines indicate placebo group. Orange, triangular points with dashed lines indicate vaccine group."
+#| echo: false
+#| fig-pos: H
+
+knitr::include_graphics(here::here("results/figures/different-lod/gii_int_fig.png"))
+```
+
+
+### No censoring {#sec-nc}
+
+The following are the results from our analyses that did not account for censoring, and used all data as initially reported.
+
+We did not see qualitatively different results between the analysis that accounted for censoring and the analysis that did not and so we do not believe the LoD did not meaningfully impact the internal validity of our study.
+
+```{r out.width="80%"}
+#| label: fig-monsimnc
+#| fig-cap: "Univariable relationships between GI.1 antibodies and clinical outcomes in IN-Mon. Columns are separated by antibody type (from left, Pan-Ig, IgA, IgG, and HBGA-blocking antibodies. Rows are separated by clinical outcomes (from top, protection against infection [InfProt], protection against PDI [PDIProt], and Modified Vesikari score [MVS]). Raw outcomes are included on plots as points."
+#| echo: false
+#| fig-pos: H
+
+knitr::include_graphics(here::here("results/figures/no-censoring/prechal_simple_fig.png"))
+```
+
+```{r out.width="80%"}
+#| label: fig-giisimnc
+#| fig-cap: "Univariable relationships and 95% credible intervals between GII.4 antibodies and clinical outcomes in IM-Biv. Columns are separated by antibody type (from left, Pan-Ig, IgA, IgG, and HBGA-blocking antibodies. Rows are separated by clinical outcomes (from top, protection against infection [InfProt], protection against VorD [VorDProt], protection against PDI [PDIProt], and Modified Vesikari score [MVS]). Raw outcomes are included on plots as points."
+#| echo: false
+#| fig-pos: H
+
+knitr::include_graphics(here::here("results/figures/no-censoring/gii_simple_fig.png"))
+```
+
+
+```{r out.width="80%"}
+#| label: fig-monintnc
+#| fig-cap: "Multivariable relationships and 95% credible intervals between GI.1 antibodies and clinical outcomes in IN-Mon. Columns are separated by antibody type (from left, Pan-Ig, IgA, IgG, and HBGA-blocking antibodies. Rows are separated by clinical outcomes (from top, protection against infection [InfProt], protection against PDI [PDIProt], and Modified Vesikari score [MVS]). Raw outcomes are included on plots as points. Green, circular points with solid lines indicate placebo group. Orange, triangular points with dashed lines indicate vaccine group."
+#| echo: false
+#| fig-pos: H
+
+knitr::include_graphics(here::here("results/figures/no-censoring/prechal_int_fig.png"))
+```
+
+
+```{r out.width="80%"}
+#| label: fig-giiintnc
+#| fig-cap: "Multivariable relationships and 95% credible intervals between GII.4 antibodies and clinical outcomes in IM-Biv. Columns are separated by antibody type (from left, Pan-Ig, IgA, IgG, and HBGA-blocking antibodies. Rows are separated by clinical outcomes (from top, protection against infection [InfProt], protection against VorD [VorDProt], protection against PDI [PDIProt], and Modified Vesikari score [MVS]). Raw outcomes are included on plots as points. Green, circular points with solid lines indicate placebo group. Orange, triangular points with dashed lines indicate vaccine group."
+#| echo: false
+#| fig-pos: H
+
+knitr::include_graphics(here::here("results/figures/no-censoring/gii_int_fig.png"))
+```
+
+
+
+{{< pagebreak >}}
+
+
+# Session info
+
+```{r}
+#| echo: false
+#| message: false
+sessionInfo()
+```
+
+\newpage
+
+# References
